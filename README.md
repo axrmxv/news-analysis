@@ -90,6 +90,24 @@ alembic upgrade head --sql
 python -c "import asyncio; from app.ingestion import run_ingestion; print(asyncio.run(run_ingestion(limit=20)))"
 ```
 
+## Кластеризация (clustering)
+
+`app.clustering.cluster_news(items)` заполняет у новостей `company` / `location` /
+`industry` / `cluster_id`. Двухуровнево: извлечение атрибутов (NER + словарная отрасль +
+нормализация названия компании) → группировка по компании → семантическая кластеризация
+дублей одной истории (эмбеддинги + agglomerative по косинусу, порог в конфиге,
+`CLUSTER_SIMILARITY_THRESHOLD=0.72`).
+
+Компоненты сменные через конфиг. По умолчанию — детерминированные провайдеры без сети и
+torch (`NER_BACKEND=keyword`, `EMBEDDER_BACKEND=hashing`). Production-путь (Natasha +
+rubert-tiny2) включается так:
+
+```bash
+pip install -e ".[nlp]"            # тяжёлые модели (natasha, sentence-transformers)
+export NER_BACKEND=natasha
+export EMBEDDER_BACKEND=sentence-transformers
+```
+
 ## Тесты
 
 ```bash

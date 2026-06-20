@@ -37,6 +37,15 @@ class Settings(BaseSettings):
         default="news-analysis-bot/0.1 (+https://example.com/bot)"
     )
 
+    # --- Кластеризация (фаза 3) ---
+    # Порог косинусной близости для склейки дублей одной истории. 0.72 подобран на
+    # тестовых примерах: ниже (~0.5) склеивает разные новости, выше — дробит дубли.
+    cluster_similarity_threshold: float = 0.72
+    # Бэкенды компонентов: дефолт — детерминированные, без torch/сети.
+    ner_backend: str = "keyword"  # keyword | natasha
+    embedder_backend: str = "hashing"  # hashing | sentence-transformers
+    embedder_model: str = "cointegrated/rubert-tiny2"
+
     @property
     def database_url(self) -> str:
         """Async-DSN для SQLAlchemy/psycopg (используется начиная с фазы 2)."""
