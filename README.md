@@ -192,6 +192,18 @@ python -m dostoevsky download fasttext-social-network-model
 export SENTIMENT_BACKEND=dostoevsky
 ```
 
+## LLM-агент починки транзакций PostgreSQL (Часть 3)
+
+`app/db/transaction_doctor.py` ловит ошибки psycopg/SQLAlchemy, собирает контекст
+(SQLSTATE, текст, SQL, уровень изоляции, состояние транзакции) и формирует запрос к LLM
+по промпту из [`docs/agent_prompt.md`](docs/agent_prompt.md). Безопасность: **действие
+решает детерминированный код** (`classify`) с guardrail'ами, LLM лишь обогащает текст
+диагноза — модель не может эскалировать до ретрая ошибки данных или деструктивного SQL.
+Авто-действия ограничены retry (40001/40P01) и rollback к savepoint (25P02).
+
+Production-клиент к Anthropic — опциональный extra: `pip install -e ".[agent]"`.
+Тесты используют моки (реальные классы `psycopg.errors`), БД и сеть не нужны.
+
 ## Тесты
 
 ```bash
