@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     embedder_backend: str = "hashing"  # hashing | sentence-transformers
     embedder_model: str = "cointegrated/rubert-tiny2"
 
+    # --- Тональность (фаза 4) ---
+    sentiment_backend: str = "lexicon"  # lexicon | dostoevsky
+    # Нейтральная полоса [-band, band] для дискретной метки из score.
+    sentiment_neutral_band: float = 0.15
+    # Период полураспада веса свежести (дни) при агрегации фона компании.
+    sentiment_half_life_days: float = 7.0
+
     @property
     def database_url(self) -> str:
         """Async-DSN для SQLAlchemy/psycopg (используется начиная с фазы 2)."""

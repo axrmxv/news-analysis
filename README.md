@@ -108,6 +108,27 @@ export NER_BACKEND=natasha
 export EMBEDDER_BACKEND=sentence-transformers
 ```
 
+## Тональность и фон компании (sentiment)
+
+`app.sentiment` размечает новости и агрегирует «новостной фон»:
+
+- `score_news(items)` / `rank_news(items, descending=False)` — проставляют непрерывный
+  `sentiment_score ∈ [-1, 1]` (по договорённости `score = P(pos) − P(neg)`) и метку
+  `negative/neutral/positive` (нейтральная полоса `SENTIMENT_NEUTRAL_BAND=0.15`),
+  ранжируют от негативных к позитивным (или наоборот).
+- `aggregate_company_sentiment(items_by_company)` — по каждой компании: средневзвешенный
+  score (вес по свежести, период полураспада `SENTIMENT_HALF_LIFE_DAYS=7`), доля
+  негатива, топ-N самых негативных новостей.
+
+Провайдер сменный. По умолчанию — лексиконный (детерминированный, офлайн,
+`SENTIMENT_BACKEND=lexicon`). Production-путь на Dostoevsky:
+
+```bash
+pip install -e ".[nlp]"
+python -m dostoevsky download fasttext-social-network-model
+export SENTIMENT_BACKEND=dostoevsky
+```
+
 ## Тесты
 
 ```bash
