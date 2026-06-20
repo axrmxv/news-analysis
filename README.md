@@ -6,7 +6,8 @@
 (компания/локация/отрасль) → тональность (−1..+1) → агрегированный «новостной фон
 компании», обёрнутый в FastAPI и Docker.
 
-> Статус: модули ingestion / clustering / sentiment связаны за FastAPI (фаза 5). См.
+> Статус: сквозной прототип работает в Docker — `docker compose up` поднимает app +
+> postgres, миграции применяются автоматически, демо-данные загружаются (фаза 6). См.
 > план в [`docs/prompts/prompts-playbook.md`](docs/prompts/prompts-playbook.md).
 
 ## Стек
@@ -16,27 +17,36 @@ Python 3.12 · FastAPI (async) · PostgreSQL · Docker / Compose.
 
 ```
 app/
-  api/          # FastAPI роутеры (сейчас: /health)
-  core/         # конфиг (pydantic-settings)
-  db/           # модели, сессии, миграции   (фаза 2)
-  ingestion/    # скрейпинг и нормализация    (фаза 2)
-  clustering/   # кластеризация               (фаза 3)
-  sentiment/    # тональность                 (фаза 4)
-  services/     # бизнес-логика, агрегация    (фаза 5)
-tests/
-docker/         # вспомогательные файлы сборки (фаза 6)
+  api/          # FastAPI роутеры и схемы
+  core/         # конфиг (pydantic-settings), логирование
+  db/           # модели, сессии
+  ingestion/    # скрейпинг и нормализация
+  clustering/   # кластеризация (company/location/industry + дедуп)
+  sentiment/    # тональность и агрегация фона компании
+  services/     # сквозной пайплайн (process_pending) и запросы
+alembic/        # миграции БД
+scripts/        # seed демо-данных
+docker/         # entrypoint (авто-миграции + опц. seed)
+tests/          # офлайн-тесты (без сети и без БД)
+.github/        # CI (ruff + pytest + docker build)
+Makefile        # команды эксплуатации/разработки
 ```
 
 ## Запуск
 
 ### Через Docker (рекомендуется)
 
+С чистого клона:
+
 ```bash
 # 1. (опционально) подготовить переменные окружения
 cp .env.example .env
 
-# 2. поднять app + postgres
+# 2. поднять app + postgres (миграции применяются автоматически в entrypoint)
 docker compose up --build
+
+# 2-альтернатива: поднять и сразу загрузить демо-данные
+AUTO_SEED=true docker compose up --build      # или: make demo
 ```
 
 Проверка:
@@ -46,14 +56,38 @@ curl http://localhost:8000/health
 # {"status":"ok","service":"news-analysis","environment":"development"}
 ```
 
+Если поднимали без `AUTO_SEED`, загрузить демо-данные отдельно:
+
+```bash
+docker compose exec app python -m scripts.seed     # или: make seed
+```
+
 Интерактивная OpenAPI-документация: http://localhost:8000/docs
 
 Остановить:
 
 ```bash
-docker compose down          # остановить
+docker compose down          # остановить (данные сохраняются)
 docker compose down -v       # остановить и удалить данные postgres
 ```
+
+### Команды (Makefile)
+
+Обёртки над `docker compose` / `pytest` / `ruff`. На Windows запускать из Git Bash или
+WSL; без `make` используйте команды из колонки справа.
+
+| Команда | Эквивалент |
+|---|---|
+| `make up` | `docker compose up --build -d` |
+| `make demo` | `AUTO_SEED=true docker compose up --build -d` |
+| `make seed` | `docker compose exec app python -m scripts.seed` |
+| `make migrate` | `docker compose exec app alembic upgrade head` |
+| `make down` | `docker compose down` |
+| `make clean` | `docker compose down -v` |
+| `make logs` | `docker compose logs -f app` |
+| `make test` | `pytest` |
+| `make lint` | `ruff check app tests scripts` |
+| `make run` | `uvicorn app.main:app --reload` |
 
 ### Локально (без Docker)
 
@@ -112,8 +146,8 @@ alembic upgrade head --sql
 Оркестратор `app.ingestion.run_ingestion(limit)` собирает новости из публичных RSS-лент
 `.ru` (список — в `app/ingestion/sources.py`, переопределяется переменной
 `INGESTION_FEEDS`), нормализует, дедуплицирует и сохраняет новые в БД. Сбор этичный:
-проверка `robots.txt`, User-Agent, rate-limit, ретраи с backoff. REST-эндпоинт `/ingest`
-появится в фазе 5; пока запуск из Python:
+проверка `robots.txt`, User-Agent, rate-limit, ретраи с backoff. Запускается через
+REST (`POST /ingest`) или напрямую из Python:
 
 ```bash
 python -c "import asyncio; from app.ingestion import run_ingestion; print(asyncio.run(run_ingestion(limit=20)))"

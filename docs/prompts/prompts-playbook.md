@@ -288,9 +288,10 @@ app/services.
 3. alembic: автоприменение миграций при старте (entrypoint-скрипт).
 4. GitHub Actions (.github/workflows/ci.yml): шаги lint (ruff), типы (mypy по желанию),
    tests (pytest), docker build. Кэширование зависимостей.
-5. Команды эксплуатации (up, down, migrate, seed для демо-данных) оформи как небольшие
-   shell-скрипты в scripts/ либо через сервисы/команды docker compose. Makefile не
-   используем. Все команды опиши в README.
+5. Команды эксплуатации (up, down, migrate, seed для демо-данных) оформи как Makefile. 
+   Также Makefile дополни командами run/test/lint/up/down. Либо команды эксплуатации 
+   оформи через сервисы/команды docker compose. Все команды опиши в README.
+
 
 Проверь: с чистого клона `docker compose up` поднимает всё, миграции применяются,
 демо-данные грузятся, эндпоинты отвечают. Опиши команды в README.

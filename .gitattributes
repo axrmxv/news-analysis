@@ -1,0 +1,6 @@
+# Shell-скрипты и docker-entrypoint всегда с LF — иначе ломаются в Linux-контейнере.
+*.sh text eol=lf
+docker/entrypoint.sh text eol=lf
+
+# Прочие текстовые файлы — нормализуем переводы строк по платформе.
+* text=auto

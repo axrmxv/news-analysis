@@ -32,11 +32,14 @@ services:
     environment:
       # Внутри сети compose обращаемся к БД по имени сервиса.
       POSTGRES_HOST: postgres
+      # AUTO_SEED=true — загрузить демо-данные при старте (см. .env / make demo).
+      AUTO_SEED: ${AUTO_SEED:-false}
     ports:
       - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   pgdata:
