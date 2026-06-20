@@ -6,9 +6,8 @@
 (компания/локация/отрасль) → тональность (−1..+1) → агрегированный «новостной фон
 компании», обёрнутый в FastAPI и Docker.
 
-> Статус: **фаза 0** — скелет репозитория. Реальные модули (ingestion, clustering,
-> sentiment, services) подключаются в следующих фазах. См. план в
-> [`docs/prompts/prompts-playbook.md`](docs/prompts/prompts-playbook.md).
+> Статус: модули ingestion / clustering / sentiment связаны за FastAPI (фаза 5). См.
+> план в [`docs/prompts/prompts-playbook.md`](docs/prompts/prompts-playbook.md).
 
 ## Стек
 Python 3.12 · FastAPI (async) · PostgreSQL · Docker / Compose.
@@ -64,6 +63,36 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 uvicorn app.main:app --reload
+```
+
+## REST API
+
+Все эндпоинты задокументированы в OpenAPI (`/docs`). Пайплайн одной новости —
+нормализация → NER/отрасль/кластер → тональность → сохранение — оформлен как
+переиспользуемый `app.services.process_pending`.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `POST` | `/ingest` | Запустить сбор (`{"limit": N}`); возвращает число новых новостей, NER/кластер/тональность считаются в фоне |
+| `GET` | `/news` | Список с фильтрами `company`, `date_from`, `date_to`, `min_score`, `sentiment` + пагинация |
+| `GET` | `/companies/{name}/background` | Новостной фон: средний score, доля негатива, кластеры, топ негативных |
+| `GET` | `/clusters/{id}` | Новости одного кластера |
+| `GET` | `/health` | Liveness |
+
+Примеры (сервис поднят через `docker compose up`):
+
+```bash
+# запустить сбор и фоновую обработку
+curl -X POST localhost:8000/ingest -H 'Content-Type: application/json' -d '{"limit": 20}'
+
+# негативные новости по компании
+curl 'localhost:8000/news?company=Газпром&sentiment=negative'
+
+# новостной фон компании
+curl localhost:8000/companies/Газпром/background
+
+# новости кластера
+curl localhost:8000/clusters/0
 ```
 
 ## Миграции БД (alembic)

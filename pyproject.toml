@@ -23,6 +23,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3,<9.0",
+    "pytest-asyncio>=0.24,<0.26",
+    "aiosqlite>=0.20,<0.22",
     "ruff>=0.9,<1.0",
 ]
 # Тяжёлые NLP-модели для production-пути кластеризации/тональности. Не нужны для
@@ -43,6 +45,7 @@ include = ["app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+asyncio_mode = "auto"
 
 [tool.ruff]
 target-version = "py312"

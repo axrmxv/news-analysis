@@ -54,6 +54,10 @@ def _freshness_weight(
     if published_at is None:
         age_days = 2 * half_life_days  # нет даты -> считаем старой
     else:
+        # Наивные даты (например из SQLite) трактуем как UTC, чтобы не падать на
+        # вычитании aware-naive.
+        if published_at.tzinfo is None:
+            published_at = published_at.replace(tzinfo=timezone.utc)
         age_days = max(0.0, (now - published_at).total_seconds() / 86400.0)
     return 0.5 ** (age_days / half_life_days)
 
