@@ -7,11 +7,44 @@
 компании», обёрнутый в FastAPI и Docker.
 
 > Статус: сквозной прототип работает в Docker — `docker compose up` поднимает app +
-> postgres, миграции применяются автоматически, демо-данные загружаются (фаза 6). См.
-> план в [`docs/prompts/prompts-playbook.md`](docs/prompts/prompts-playbook.md).
+> postgres, миграции применяются автоматически, демо-данные загружаются. См. подробное
+> обоснование в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Три части задания
+
+| Часть | Где в репозитории |
+|---|---|
+| 1. Архитектура и план | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| 2a. Кластеризация (компания/локация/отрасль) | `app/clustering/` |
+| 2b. Тональность и ранжирование | `app/sentiment/` |
+| 3. Промпт LLM-агента починки транзакций PostgreSQL | [`docs/agent_prompt.md`](docs/agent_prompt.md) + `app/db/transaction_doctor.py` |
+
+Сквозной прототип связывает части 2a/2b со scraper'ом и REST-слоем (часть 1).
+
+## Архитектура
+
+```
+[RSS/HTML .ru] -> [Scraper] -> [Нормализация/дедуп] -> [PostgreSQL]
+   robots.txt        httpx        язык=ru, upsert          |
+   rate-limit      feedparser      по url                  |
+                                          +----------------+----------------+
+                                          v                                 v
+                              [NER + отрасль -> Кластеризация]     [Тональность -1..+1]
+                               Natasha/keyword, эмбеддинги          Dostoevsky/лексикон
+                                          \                                 /
+                                           +----> [Агрегация по компании] <-+
+                                                  средний score, % негатива,
+                                                  кластеры, топ негативных
+                                                          |
+                                                   [FastAPI REST]
+                                  /ingest /news /companies/{name}/background
+                                            /clusters/{id} /health
+```
 
 ## Стек
-Python 3.12 · FastAPI (async) · PostgreSQL · Docker / Compose.
+Python 3.12 · FastAPI (async) · PostgreSQL · Docker / Compose. NLP под русский:
+Natasha (NER), sentence-transformers/rubert (эмбеддинги), Dostoevsky (тональность) —
+опционально, за интерфейсами.
 
 ## Структура
 
@@ -31,6 +64,14 @@ tests/          # офлайн-тесты (без сети и без БД)
 .github/        # CI (ruff + pytest + docker build)
 Makefile        # команды эксплуатации/разработки
 ```
+
+| Модуль | Назначение | Ключевое |
+|---|---|---|
+| `ingestion` | сбор RSS `.ru`, нормализация, дедуп | этичный `Fetcher` (robots/rate-limit/backoff), идемпотентный upsert по url |
+| `clustering` | company/location/industry + дедуп истории | сменные провайдеры (keyword/Natasha, hashing/rubert), порог 0.72, корзина «без компании» |
+| `sentiment` | score −1..+1 + метка, агрегация фона | `score = P(pos) − P(neg)`, вес по свежести, доля негатива, топ-N |
+| `services` | сквозной пайплайн и запросы | `process_pending` (нормализация→NER/кластер→тональность→БД) |
+| `db` | модель `NewsItem`, сессии, transaction_doctor | async psycopg3; агент починки транзакций (Часть 3) |
 
 ## Запуск
 
@@ -113,21 +154,91 @@ uvicorn app.main:app --reload
 | `GET` | `/clusters/{id}` | Новости одного кластера |
 | `GET` | `/health` | Liveness |
 
-Примеры (сервис поднят через `docker compose up`):
+### Демо за минуту
 
 ```bash
-# запустить сбор и фоновую обработку
-curl -X POST localhost:8000/ingest -H 'Content-Type: application/json' -d '{"limit": 20}'
+# 1. поднять всё и загрузить демо-данные (миграции применяются автоматически)
+make demo                       # = AUTO_SEED=true docker compose up --build -d
 
-# негативные новости по компании
-curl 'localhost:8000/news?company=Газпром&sentiment=negative'
-
-# новостной фон компании
+# 2. посмотреть новостной фон компании
 curl localhost:8000/companies/Газпром/background
+```
 
-# новости кластера
+Демо-набор (`scripts/seed.py`) содержит дубль одной истории (две перепечатки → один
+кластер), позитивную и негативную новости по нескольким компаниям. Можно дополнительно
+собрать живые новости из реальных RSS-лент: `curl -X POST localhost:8000/ingest -d '{"limit": 20}'`.
+
+### Примеры запросов и ответов
+
+`POST /ingest` — запустить сбор (живые RSS `.ru`), NER/кластер/тональность считаются в фоне:
+
+```bash
+curl -X POST localhost:8000/ingest -H 'Content-Type: application/json' -d '{"limit": 20}'
+```
+```json
+{ "new_items": 19, "processing": "scheduled" }
+```
+
+`GET /news` — список с фильтрами (`company`, `date_from`, `date_to`, `min_score`, `sentiment`) и пагинацией:
+
+```bash
+curl 'localhost:8000/news?company=Газпром&sentiment=negative&limit=2'
+```
+```json
+{
+  "items": [
+    {
+      "id": 1, "source": "demo", "url": "https://demo.ru/gazprom-loss-1",
+      "published_at": "2026-06-19T15:34:05Z",
+      "title": "Газпром понёс убытки из-за аварии на газопроводе",
+      "company": "Газпром", "location": null, "industry": "нефтегаз",
+      "sentiment_label": "negative", "sentiment_score": -0.8, "cluster_id": 0
+    }
+  ],
+  "total": 2, "limit": 2, "offset": 0
+}
+```
+
+`GET /companies/{name}/background` — агрегированный новостной фон:
+
+```bash
+curl localhost:8000/companies/Газпром/background
+```
+```json
+{
+  "company": "Газпром",
+  "count": 3,
+  "avg_score": -0.318,
+  "negative_share": 0.667,
+  "positive_share": 0.333,
+  "clusters": [
+    { "cluster_id": 0, "size": 2, "sample_title": "Газпром понёс убытки из-за аварии на газопроводе" },
+    { "cluster_id": 1, "size": 1, "sample_title": "Газпром показал рост прибыли и выгодный контракт" }
+  ],
+  "top_negative": [
+    { "id": 1, "title": "Газпром понёс убытки из-за аварии на газопроводе", "sentiment_score": -0.8, "cluster_id": 0 }
+  ]
+}
+```
+
+`GET /clusters/{id}` — новости одного кластера (две перепечатки одной истории):
+
+```bash
 curl localhost:8000/clusters/0
 ```
+```json
+{
+  "cluster_id": 0,
+  "count": 2,
+  "items": [
+    { "id": 1, "url": "https://demo.ru/gazprom-loss-1", "title": "Газпром понёс убытки из-за аварии на газопроводе", "sentiment_score": -0.8 },
+    { "id": 2, "url": "https://demo.ru/gazprom-loss-2", "title": "Газпром получил убытки из-за аварии на газопроводе", "sentiment_score": -0.8 }
+  ]
+}
+```
+
+> Ответы сокращены для читаемости (полные поля — в `/docs`). Несуществующая компания/
+> кластер → `404`; некорректное значение фильтра → `422`.
 
 ## Миграции БД (alembic)
 
@@ -211,8 +322,47 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Тесты офлайновые (без сети и без БД), запускаются и без поднятого Docker.
+Тесты офлайновые (без сети и без БД), запускаются и без поднятого Docker. 66 тестов;
+`ruff check` чистый. CI (`.github/workflows/ci.yml`) гоняет ruff + pytest + docker build.
+
+## Принятые упрощения (осознанные)
+
+Полный разбор — в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (раздел «Принятые
+упрощения»). Кратко:
+
+- **NLP-дефолты детерминированы и офлайновы** (keyword NER, hashing-эмбеддер, лексиконная
+  тональность) — чтобы тесты не требовали torch/сети; production-модели подключаются
+  через конфиг (`[nlp]` extra). Цена — качество на перефразах/иронии.
+- **Кластеризация пересчитывается по всему корпусу** за проход (согласованные `cluster_id`)
+  — на PoC-масштабе дёшево; в production — инкрементальная/ANN (pgvector/Qdrant).
+- **Обработка в фоне `BackgroundTasks`**, не очередь — при ~100 новостей/сутки достаточно.
+- **Дедуп заголовков в памяти**; `/health` — только liveness; без авторизации API.
+- **Агент транзакций**: авто-действия ограничены retry (40001/40P01) и rollback к
+  savepoint (25P02); решение принимает код, не LLM.
+
+## Идеи развития
+
+- Очередь (Redis/RabbitMQ) + пул stateless-воркеров, батчинг инференса.
+- pgvector/Qdrant для ANN-дедупа и кластеризации на масштабе.
+- Вынос моделей в отдельный inference-сервис (Triton/TorchServe), GPU.
+- Мониторинг (Prometheus/Grafana), трейсинг, алерты; разделение `/livez` и `/readyz`.
+- Дообученные модели (rubert-NER, rubert-сентимент) на новостном домене.
+- Авторизация и rate-limit на эндпоинты; нагрузочное тестирование.
+
+## Соответствие заданию
+
+- **Часть 1** — [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): стек, capacity planning,
+  путь PoC→production, диаграмма.
+- **Часть 2a** — `app/clustering/`: NER + отрасль + нормализация компании + семантическая
+  группировка дублей; сменные компоненты, тесты на размеченном наборе.
+- **Часть 2b** — `app/sentiment/`: score −1..+1 + метка, ранжирование, агрегация
+  «новостного фона компании».
+- **Часть 3** — [`docs/agent_prompt.md`](docs/agent_prompt.md) +
+  `app/db/transaction_doctor.py`: промпт агента + безопасная обёртка с guardrail'ами.
+- **Сквозное** — Python 3.12 + FastAPI + Docker/compose + PostgreSQL; журнал
+  осознанного использования AI — [`AI-USAGE.md`](AI-USAGE.md).
 
 ---
 
-Журнал использования AI — [`AI-USAGE.md`](AI-USAGE.md).
+Журнал использования AI — [`AI-USAGE.md`](AI-USAGE.md) · План по фазам —
+[`docs/prompts/prompts-playbook.md`](docs/prompts/prompts-playbook.md).
