@@ -1,0 +1,42 @@
+[project]
+name = "news-analysis"
+version = "0.0.1"
+description = "Прототип сервиса анализа новостного фона компаний по новостям из домена .ru"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+
+# Версии зафиксированы с верхней границей сознательно: прототип должен собираться
+# воспроизводимо. NLP-библиотеки (natasha, sentence-transformers, dostoevsky)
+# добавляются в соответствующих фазах, чтобы не тянуть тяжёлые зависимости в скелет.
+dependencies = [
+    "fastapi>=0.115,<0.116",
+    "uvicorn[standard]>=0.34,<0.35",
+    "pydantic-settings>=2.7,<3.0",
+    "sqlalchemy>=2.0,<2.1",
+    "psycopg[binary]>=3.2,<4.0",
+    "alembic>=1.14,<2.0",
+    "feedparser>=6.0,<7.0",
+    "httpx>=0.28,<0.29",
+    "beautifulsoup4>=4.12,<5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9.0",
+    "ruff>=0.9,<1.0",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

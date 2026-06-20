@@ -1,0 +1,80 @@
+# News Analysis Service
+
+Прототип сервиса анализа **новостного фона компаний** по новостям из домена `.ru`.
+
+Конвейер (целевой): scraper (.ru) → нормализация/дедуп → кластеризация
+(компания/локация/отрасль) → тональность (−1..+1) → агрегированный «новостной фон
+компании», обёрнутый в FastAPI и Docker.
+
+> Статус: **фаза 0** — скелет репозитория. Реальные модули (ingestion, clustering,
+> sentiment, services) подключаются в следующих фазах. См. план в
+> [`docs/prompts/prompts-playbook.md`](docs/prompts/prompts-playbook.md).
+
+## Стек
+Python 3.12 · FastAPI (async) · PostgreSQL · Docker / Compose.
+
+## Структура
+
+```
+app/
+  api/          # FastAPI роутеры (сейчас: /health)
+  core/         # конфиг (pydantic-settings)
+  db/           # модели, сессии, миграции   (фаза 2)
+  ingestion/    # скрейпинг и нормализация    (фаза 2)
+  clustering/   # кластеризация               (фаза 3)
+  sentiment/    # тональность                 (фаза 4)
+  services/     # бизнес-логика, агрегация    (фаза 5)
+tests/
+docker/         # вспомогательные файлы сборки (фаза 6)
+```
+
+## Запуск
+
+### Через Docker (рекомендуется)
+
+```bash
+# 1. (опционально) подготовить переменные окружения
+cp .env.example .env
+
+# 2. поднять app + postgres
+docker compose up --build
+```
+
+Проверка:
+
+```bash
+curl http://localhost:8000/health
+# {"status":"ok","service":"news-analysis","environment":"development"}
+```
+
+Интерактивная OpenAPI-документация: http://localhost:8000/docs
+
+Остановить:
+
+```bash
+docker compose down          # остановить
+docker compose down -v       # остановить и удалить данные postgres
+```
+
+### Локально (без Docker)
+
+```bash
+python -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+uvicorn app.main:app --reload
+```
+
+## Тесты
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+Тесты офлайновые (без сети и без БД), запускаются и без поднятого Docker.
+
+---
+
+Журнал использования AI — [`AI-USAGE.md`](AI-USAGE.md).

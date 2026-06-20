@@ -1,0 +1,38 @@
+# --- Секреты / окружение ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# --- Тесты / линтеры / типы ---
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- NLP-модели и кэши (тяжёлые, не версионируем) ---
+models/
+.cache/
+*.bin
+*.pt
+
+# --- IDE / ОС ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# --- Данные ---
+*.sqlite3
+data/

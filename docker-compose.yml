@@ -1,0 +1,42 @@
+# docker compose up — поднимает app + postgres.
+# /health отвечает 200 после старта app.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-news}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-news}
+      POSTGRES_DB: ${POSTGRES_DB:-news}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Готовность БД к подключениям; app стартует только после healthy.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-news} -d ${POSTGRES_DB:-news}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      # .env не обязателен: значимые дефолты заданы в Settings/compose.
+      # Скопируйте .env.example -> .env, чтобы переопределить (см. README).
+      - path: .env
+        required: false
+    environment:
+      # Внутри сети compose обращаемся к БД по имени сервиса.
+      POSTGRES_HOST: postgres
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
