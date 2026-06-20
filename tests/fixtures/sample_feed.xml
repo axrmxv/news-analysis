@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Тестовая лента</title>
+    <link>https://example.ru/</link>
+    <description>Офлайн-фикстура для тестов ingestion</description>
+    <item>
+      <title>Компания «Газпром» отчиталась о росте прибыли</title>
+      <link>https://example.ru/news/2024/01/01/gazprom/</link>
+      <description><![CDATA[<p>«Газпром» сообщил о росте чистой прибыли по итогам года.</p>]]></description>
+      <pubDate>Mon, 01 Jan 2024 09:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Компания Газпром отчиталась о росте прибыли.</title>
+      <link>https://example.ru/news/2024/01/01/gazprom-copy/</link>
+      <description><![CDATA[<p>Тот же сюжет, перепечатка под другим адресом.</p>]]></description>
+      <pubDate>Mon, 01 Jan 2024 09:30:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Apple releases a new iPhone model this autumn</title>
+      <link>https://example.ru/news/2024/01/01/apple/</link>
+      <description><![CDATA[<p>Apple announced its new flagship smartphone today.</p>]]></description>
+      <pubDate>Mon, 01 Jan 2024 10:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Сбербанк запустил новый сервис для бизнеса в Москве</title>
+      <link>https://example.ru/news/2024/01/02/sber/</link>
+      <description><![CDATA[<p>Сбербанк представил платформу для предпринимателей.</p>]]></description>
+      <pubDate>Tue, 02 Jan 2024 08:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

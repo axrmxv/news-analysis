@@ -66,6 +66,30 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload
 ```
 
+## Миграции БД (alembic)
+
+URL берётся из переменных окружения (`POSTGRES_*`), в `alembic.ini` секретов нет.
+
+```bash
+# применить миграции (нужна поднятая postgres)
+alembic upgrade head
+
+# посмотреть SQL без применения (offline, БД не нужна)
+alembic upgrade head --sql
+```
+
+## Сбор новостей (ingestion)
+
+Оркестратор `app.ingestion.run_ingestion(limit)` собирает новости из публичных RSS-лент
+`.ru` (список — в `app/ingestion/sources.py`, переопределяется переменной
+`INGESTION_FEEDS`), нормализует, дедуплицирует и сохраняет новые в БД. Сбор этичный:
+проверка `robots.txt`, User-Agent, rate-limit, ретраи с backoff. REST-эндпоинт `/ingest`
+появится в фазе 5; пока запуск из Python:
+
+```bash
+python -c "import asyncio; from app.ingestion import run_ingestion; print(asyncio.run(run_ingestion(limit=20)))"
+```
+
 ## Тесты
 
 ```bash
